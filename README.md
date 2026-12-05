@@ -4,10 +4,10 @@ Aquaria is a little pixel-art water dragon for the Windows 11 desktop. She float
 
 ## Set up and run on Windows
 
-Open **Anaconda Prompt**, change to the project folder, and activate the existing `aquaria` environment. Adjust the path if your project is in a different folder.
+Open **Anaconda Prompt** and change to the folder that contains `main.py`. Replace `<project-folder>` with that folder’s path, keeping the quotes. Then activate the existing `aquaria` environment.
 
 ```bat
-cd /d "%USERPROFILE%\OneDrive\AARNA\PLACEMENTS\Project Aquaria"
+cd /d "<project-folder>"
 conda activate aquaria
 python --version
 ```
@@ -25,6 +25,12 @@ python main.py
 ```
 
 She starts near the bottom-right of the main display. Left-click and drag her to move her. Right-click her for **Say hello**, **Chat**, or **Quit**.
+
+### Double-click or use a desktop shortcut
+
+Once the `aquaria` Conda environment is set up, open the project folder in File Explorer and double-click `launch_aquaria.bat`. The launcher uses the existing environment and runs from the project folder. If it fails, read the error in the console before pressing a key to close it. If it cannot find Conda, run the launcher from an Anaconda or Miniconda Prompt.
+
+To create a desktop shortcut, right-click `launch_aquaria.bat` and choose **Show more options** → **Send to** → **Desktop (create shortcut)**. Rename the shortcut **Aquaria** if you like, then double-click it to launch. Keep the `.bat` file in the project folder. [Microsoft’s desktop shortcut instructions](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-desktop-icons-in-windows)
 
 ## Chat with Aquaria
 
