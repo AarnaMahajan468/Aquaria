@@ -4,7 +4,21 @@ import sys
 
 from PySide6.QtCore import QPoint, QTimer, Qt
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMenu,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from replies import generate_reply
 
 
 PIXEL_SIZE = 5
@@ -49,6 +63,67 @@ PALETTE = {
 BOB_OFFSETS = (0, 1, 3, 5, 6, 5, 3, 1)
 
 
+class ChatDialog(QDialog):
+    def __init__(self, parent):
+        super().__init__(parent, Qt.WindowType.Tool)
+        self.setWindowTitle("Chat with Aquaria")
+        self.resize(340, 270)
+
+        self.history = QPlainTextEdit(readOnly=True)
+        self.history.setAccessibleName("Conversation history")
+        self.message_input = QLineEdit()
+        self.message_input.setAccessibleName("Message")
+        self.message_input.setPlaceholderText("Type a message")
+        self.message_input.returnPressed.connect(self.send_message)
+
+        send_button = QPushButton("Send", autoDefault=False)
+        send_button.clicked.connect(self.send_message)
+
+        input_row = QHBoxLayout()
+        input_row.addWidget(self.message_input)
+        input_row.addWidget(send_button)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Offline preset replies"))
+        layout.addWidget(self.history)
+        layout.addLayout(input_row)
+
+    def send_message(self):
+        message = self.message_input.text().strip()
+        if not message:
+            return
+
+        self.history.appendPlainText(f"You: {message}")
+        self.history.appendPlainText(f"Aquaria: {generate_reply(message)}")
+        self.history.verticalScrollBar().setValue(self.history.verticalScrollBar().maximum())
+        self.message_input.clear()
+        self.message_input.setFocus()
+
+    def show_near(self, companion):
+        anchor = companion.frameGeometry()
+        screen = QApplication.screenAt(anchor.center()) or companion.screen()
+        bounds = screen.availableGeometry()
+        self.show()
+
+        # Include the native title bar and borders when fitting the window.
+        frame = self.frameGeometry()
+        self.resize(
+            self.width() - max(0, frame.width() - bounds.width()),
+            self.height() - max(0, frame.height() - bounds.height()),
+        )
+        frame = self.frameGeometry()
+        gap = 8
+        x = anchor.right() + 1 + gap
+        if x + frame.width() > bounds.right() + 1:
+            x = anchor.left() - gap - frame.width()
+        x = max(bounds.left(), min(x, bounds.right() + 1 - frame.width()))
+        y = max(bounds.top(), min(anchor.top(), bounds.bottom() + 1 - frame.height()))
+        self.move(x, y)
+        self.raise_()
+        self.activateWindow()
+        self.message_input.setFocus()
+
+
 class Aquaria(QWidget):
     def __init__(self):
         super().__init__()
@@ -70,8 +145,10 @@ class Aquaria(QWidget):
         self.idle_timer.timeout.connect(self.advance_idle)
         self.idle_timer.start(110)
 
+        self.chat = ChatDialog(self)
         self.menu = QMenu(self)
         self.menu.addAction("Say hello", self.say_hello)
+        self.menu.addAction("Chat", self.open_chat)
         self.menu.addAction("Quit", self.close)
 
     def advance_idle(self):
@@ -120,7 +197,11 @@ class Aquaria(QWidget):
     def say_hello(self):
         QMessageBox.information(self, "Aquaria", "Hello, friend! You made my day.")
 
+    def open_chat(self):
+        self.chat.show_near(self)
+
     def closeEvent(self, event):
+        self.chat.close()
         self.idle_timer.stop()
         super().closeEvent(event)
         # Tool windows need an explicit request to stop the application.
