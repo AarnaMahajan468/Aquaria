@@ -6,6 +6,7 @@ from PySide6.QtCore import QPoint, QTimer, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ollama_client import MAX_MESSAGE_LENGTH, MODEL, OllamaClient
 from replies import generate_reply
 
 
@@ -69,35 +71,87 @@ class ChatDialog(QDialog):
         self.setWindowTitle("Chat with Aquaria")
         self.resize(340, 270)
 
+        self.ollama = OllamaClient(self)
+        self.ollama.reply_received.connect(self.show_local_reply)
+        self.ollama.request_failed.connect(self.show_local_error)
+
+        self.mode = QComboBox()
+        self.mode.setAccessibleName("Reply mode")
+        self.mode.addItem(f"Local AI · {MODEL}", True)
+        self.mode.addItem("Offline preset replies", False)
+        self.mode.currentIndexChanged.connect(self.clear_status)
+
         self.history = QPlainTextEdit(readOnly=True)
         self.history.setAccessibleName("Conversation history")
+        self.status = QLabel()
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.status.setWordWrap(True)
+        self.status.hide()
         self.message_input = QLineEdit()
         self.message_input.setAccessibleName("Message")
         self.message_input.setPlaceholderText("Type a message")
         self.message_input.returnPressed.connect(self.send_message)
 
-        send_button = QPushButton("Send", autoDefault=False)
-        send_button.clicked.connect(self.send_message)
+        self.send_button = QPushButton("Send", autoDefault=False)
+        self.send_button.clicked.connect(self.send_message)
 
         input_row = QHBoxLayout()
         input_row.addWidget(self.message_input)
-        input_row.addWidget(send_button)
+        input_row.addWidget(self.send_button)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Offline preset replies"))
+        layout.addWidget(self.mode)
         layout.addWidget(self.history)
+        layout.addWidget(self.status)
         layout.addLayout(input_row)
 
     def send_message(self):
         message = self.message_input.text().strip()
-        if not message:
+        if not message or self.ollama.busy:
             return
 
-        self.history.appendPlainText(f"You: {message}")
-        self.history.appendPlainText(f"Aquaria: {generate_reply(message)}")
-        self.history.verticalScrollBar().setValue(self.history.verticalScrollBar().maximum())
+        local_ai = self.mode.currentData()
+        if local_ai and len(message) > MAX_MESSAGE_LENGTH:
+            self.show_status(f"Keep Local AI messages to {MAX_MESSAGE_LENGTH} characters or fewer.")
+            return
+
+        self.clear_status()
+        self.append_history(f"You: {message}")
         self.message_input.clear()
         self.message_input.setFocus()
+        if local_ai:
+            self.ollama.send(message)
+            self.set_waiting(True)
+        else:
+            self.append_history(f"Aquaria: {generate_reply(message)}")
+
+    def append_history(self, text):
+        self.history.appendPlainText(text)
+        scrollbar = self.history.verticalScrollBar()
+        scrollbar.setValue(scrollbar.maximum())
+
+    def show_status(self, text):
+        self.status.setText(text)
+        self.status.show()
+
+    def clear_status(self):
+        self.status.hide()
+
+    def set_waiting(self, waiting):
+        self.mode.setEnabled(not waiting)
+        self.send_button.setEnabled(not waiting)
+        if waiting:
+            self.show_status("Aquaria is thinking…")
+        else:
+            self.clear_status()
+
+    def show_local_reply(self, text):
+        self.set_waiting(False)
+        self.append_history(f"Aquaria: {text}")
+
+    def show_local_error(self, reason):
+        self.set_waiting(False)
+        self.append_history(f"Local AI is unavailable. {reason} You can switch to Offline preset replies.")
 
     def show_near(self, companion):
         anchor = companion.frameGeometry()
@@ -201,6 +255,7 @@ class Aquaria(QWidget):
         self.chat.show_near(self)
 
     def closeEvent(self, event):
+        self.chat.ollama.cancel()
         self.chat.close()
         self.idle_timer.stop()
         super().closeEvent(event)
