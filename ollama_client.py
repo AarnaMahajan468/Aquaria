@@ -2,41 +2,56 @@
 
 from collections import deque
 import json
+import re
 import time
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkProxy, QNetworkReply, QNetworkRequest
 
 from behavior import system_prompt
-from config import Preferences, DEFAULT_MODEL
+from config import Preferences
 
-MODEL = DEFAULT_MODEL
 MAX_MESSAGE_LENGTH = 2000
 MAX_HISTORY_CHARS = 10000
 TIMEOUT_MS = 120000
 RECENT_TURNS = 6
 MAX_RESPONSE_BYTES = 512000
+MODEL_NAME = re.compile(r"(?:[a-z0-9_][a-z0-9_.-]*(?::[0-9]+)?/)?"
+                        r"(?:[a-z0-9_][a-z0-9_.-]*/)?"
+                        r"[a-z0-9_][a-z0-9_.-]*(?::[a-z0-9_][a-z0-9_.-]*)?", re.ASCII | re.I)
+MODEL_HELP = "Open Settings → Chat → Check installed models, then choose a model or use preset replies."
+
+
+def local_model_metadata(entry):
+    details = entry.get("details")
+    return (all(entry.get(key, "") == "" for key in ("remote_host", "remote_model"))
+            and isinstance(details, dict) and details.get("format") in ("gguf", "safetensors"))
 
 
 def local_model_names(response):
-    """Reject known cloud aliases and require a local GGUF model record.
-
-    This is a defensive check, not an attestation of an independently run server.
-    Users should also disable Ollama cloud features; see PRIVACY.md.
-    """
+    """Screen advertised models. The server controls the metadata it returns."""
     if not isinstance(response, dict) or not isinstance(response.get("models"), list):
         raise ValueError("Ollama returned an invalid model list.")
-    names = []
+    names, rejected = set(), set()
     for entry in response["models"]:
         if not isinstance(entry, dict):
             continue
-        name = entry.get("name", "")
-        details = entry.get("details", {})
-        if (isinstance(name, str) and name and "cloud" not in name.lower()
-                and not entry.get("remote_host") and not entry.get("remote_model")
-                and isinstance(details, dict) and details.get("format") == "gguf"):
-            names.append(name)
-    return sorted(set(names))
+        aliases = [entry[key] for key in ("name", "model") if key in entry]
+        valid = {name for name in aliases if isinstance(name, str) and MODEL_NAME.fullmatch(name)}
+        if not valid:
+            continue
+        name = next(iter(valid))
+        leaf = name.rsplit("/", 1)[-1].lower().removesuffix(":latest")
+        capabilities = entry.get("capabilities")
+        if (any(alias != name for alias in aliases)
+                or leaf.endswith((":cloud", "-cloud", ":local"))
+                or not local_model_metadata(entry)
+                or ("capabilities" in entry
+                    and (not isinstance(capabilities, list) or "completion" not in capabilities))):
+            rejected.update(valid)
+        else:
+            names.add(name)
+    return sorted(names - rejected)
 
 
 class OllamaClient(QObject):
@@ -134,12 +149,15 @@ class OllamaClient(QObject):
             messages.extend([{"role": "user", "content": user},
                              {"role": "assistant", "content": assistant}])
         messages.append({"role": "user", "content": self._pending_message})
-        return {"model": self.preferences.model, "messages": messages, "stream": False,
-                "options": {"num_ctx": 4096, "num_predict": 512}}
+        return {"model": self._local_reference(), "messages": messages, "stream": False}
+
+    def _local_reference(self):
+        # Modern Ollama treats the final :local as an explicit source selector.
+        return f"{self.preferences.model}:local"
 
     def _on_finished(self):
         reply = self._reply
-        if reply is None:
+        if reply is None or self.sender() is not reply:
             return
         self._reply = None
         self._timeout.stop()
@@ -150,7 +168,12 @@ class OllamaClient(QObject):
         reply.deleteLater()
         failure = None
         if status is not None and status != 200:
-            failure = f"Ollama returned HTTP {status}. Check the model and server, then retry."
+            if phase == "show" and status in (400, 404):
+                failure = "Ollama could not inspect the selected model in local mode. Check the model and update Ollama if needed. " + MODEL_HELP
+            else:
+                stage = {"list": "listing models", "preflight": "listing models",
+                         "show": "checking the selected model", "chat": "generating a reply"}[phase]
+                failure = f"Ollama returned HTTP {status} while {stage}. {MODEL_HELP}"
         elif error != QNetworkReply.NetworkError.NoError:
             failure = "Cannot reach Ollama. Start it, then use Settings → Check installed models."
         elif len(raw) > MAX_RESPONSE_BYTES:
@@ -168,8 +191,16 @@ class OllamaClient(QObject):
                 elif self.preferences.model not in models:
                     self._pending_message = ""
                     self.request_failed.emit(
-                        "Selected local model is not installed or is unsupported. "
-                        "Open Settings → Check installed models. Cloud aliases are not supported.")
+                        "The selected model is missing or lacks supported local chat metadata. " + MODEL_HELP)
+                else:
+                    self._request("/api/show", "show", {"model": self._local_reference()})
+                return
+            if phase == "show":
+                capabilities = response.get("capabilities") if isinstance(response, dict) else None
+                if (not isinstance(capabilities, list) or "completion" not in capabilities
+                        or not local_model_metadata(response)):
+                    self._pending_message = ""
+                    self.request_failed.emit("Ollama could not confirm local text generation for this model. " + MODEL_HELP)
                 else:
                     self._request("/api/chat", "chat", self._payload())
                 return

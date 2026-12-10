@@ -49,7 +49,7 @@ class PreferenceStore:
         p.companion_name = p.companion_name[:30] or "Aquaria"
         p.personality = p.personality if p.personality in PERSONALITIES else "Gentle"
         p.theme = p.theme if p.theme in THEMES else "Lagoon"
-        p.model = p.model[:100] or DEFAULT_MODEL
+        p.model = p.model or DEFAULT_MODEL
         p.reminder_minutes = max(15, min(180, p.reminder_minutes))
         return p
 

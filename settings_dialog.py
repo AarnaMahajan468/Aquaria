@@ -83,6 +83,7 @@ class SettingsDialog(QDialog):
         ai_layout.addWidget(note("Turn this off to use limited preset replies without Ollama."))
         self.model = QComboBox()
         self.model.setEditable(False)
+        self.model.setPlaceholderText("Choose an installed model")
         self.model.addItem(preferences.model)
         ai_layout.addWidget(QLabel("Local model"))
         ai_layout.addWidget(self.model)
@@ -92,11 +93,9 @@ class SettingsDialog(QDialog):
         self.model_status = note("Check your installed models before choosing a different one.")
         ai_layout.addWidget(self.model_status)
         ai_layout.addWidget(note(
-            "First-time AI setup:\n1. Install Ollama from https://ollama.com/download and start it.\n"
-            f"2. In a terminal, run: ollama pull {DEFAULT_MODEL}\n"
-            "3. Check installed models above, then save.\n\n"
-            "The small default model is lightweight but can make mistakes. Larger local models may improve answers "
-            "if your laptop has enough memory. Models are separate downloads; Aquaria never downloads one automatically."))
+            "Install and start Ollama in local-only mode as described in PRIVACY.md. "
+            f"If you need a starting model, run ollama pull {DEFAULT_MODEL} yourself. "
+            "Then check installed models, choose one and save. Aquaria never downloads models."))
         ai_layout.addStretch()
         tabs.addTab(ai, "Chat")
 
@@ -125,9 +124,10 @@ class SettingsDialog(QDialog):
         privacy_layout = QVBoxLayout(privacy)
         privacy_layout.addWidget(note(
             "• Chat and recent conversation context stay in memory; Aquaria does not write them to disk.\n"
-            "• Clear conversation removes the visible chat and the context sent with future requests.\n"
+            "• Clear conversation clears the draft, visible chat and future model context. "
+            "Cancellation does not erase data already sent to Ollama.\n"
             "• Names, colours, model choice and reminder preferences are saved on this device.\n"
-            "• Aquaria sends AI requests only to Ollama on 127.0.0.1. Cloud aliases are rejected.\n"
+            "• AI requests go only to 127.0.0.1. Model metadata cannot prove where the server runs inference.\n"
             "• Disable Ollama cloud features (OLLAMA_NO_CLOUD=1) and restart Ollama for a stronger local-only setup.\n"
             "• There is no browser/screen monitoring, analytics, account or telemetry in this app.\n"
             "• Ollama, your OS and other software have their own data handling. Local does not mean encrypted or guaranteed secure.\n"
@@ -151,14 +151,16 @@ class SettingsDialog(QDialog):
 
     def models_ready(self, names):
         self.check.setEnabled(True)
-        selected = self.model.currentText()
-        if names:
-            self.model.clear()
-            self.model.addItems(names)
-            self.model.setCurrentText(selected if selected in names else names[0])
-            self.model_status.setText(f"Found {len(names)} supported local model(s).")
+        selected = self.model.currentText() or self.original.model
+        self.model.clear()
+        self.model.addItems(names)
+        self.model.setCurrentIndex(self.model.findText(selected, Qt.MatchFlag.MatchFixedString | Qt.MatchFlag.MatchCaseSensitive))
+        if selected in names:
+            self.model_status.setText(f"Found {len(names)} candidate model(s). Aquaria checks text generation before sending chat.")
+        elif names:
+            self.model_status.setText(f"{selected} is unavailable. Choose an installed model or turn off local AI.")
         else:
-            self.model_status.setText("No supported local models found. Install a local model using the steps below.")
+            self.model_status.setText("No candidate models found. Install a local model or turn off local AI.")
 
     def model_error(self, reason):
         self.check.setEnabled(True)
@@ -168,7 +170,7 @@ class SettingsDialog(QDialog):
         self.result_preferences = replace(self.original,
             user_name=self.user_name.text().strip(), companion_name=self.companion_name.text().strip() or "Aquaria",
             theme=self.theme.currentText(), personality=self.personality.currentText(),
-            model=self.model.currentText(), local_ai=self.local_ai.isChecked(),
+            model=self.model.currentText() or self.original.model, local_ai=self.local_ai.isChecked(),
             reminders=self.reminders.isChecked(), reminder_minutes=self.minutes.value(),
             quiet=self.quiet.isChecked(), desktop_notifications=self.desktop_notifications.isChecked(),
             setup_complete=True)

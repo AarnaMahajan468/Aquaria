@@ -75,12 +75,18 @@ class ChatDialog(QDialog):
         self.mode_label.setText(mode)
 
     def configure(self, preferences):
+        context_fields = ("model", "local_ai", "user_name", "companion_name", "personality")
+        reset_context = any(getattr(self.preferences, field) != getattr(preferences, field)
+                            for field in context_fields)
         self.preferences = preferences
-        self.ollama.configure(preferences)
-        self.set_waiting(False)
+        if reset_context:
+            self.ollama.configure(preferences)
+            self.set_waiting(False)
+            self.status.setText("Model context reset. Use Clear conversation to remove the transcript.")
+        else:
+            self.ollama.preferences = preferences
         self.setWindowTitle(f"Chat with {preferences.companion_name}")
         self.update_mode_label()
-        self.status.setText("Settings updated. Model context was reset; displayed messages remain until cleared.")
 
     def append_history(self, speaker, text):
         stamp = datetime.now().strftime("%H:%M")
@@ -97,7 +103,7 @@ class ChatDialog(QDialog):
         if not text or self.ollama.busy:
             return
         self.append_history("You", text)
-        self.message_input.clear()
+        self.message_input.setText("")
         self.user_sent.emit(text)
         if self.preferences.local_ai:
             # Set UI state first: validation can emit a synchronous error.
@@ -108,11 +114,13 @@ class ChatDialog(QDialog):
             self.add_companion_message(generate_reply(text))
 
     def set_waiting(self, waiting):
+        changed = self.stop_button.isEnabled() != waiting
         self.send_button.setEnabled(not waiting)
         self.stop_button.setEnabled(waiting)
         if waiting:
             self.status.setText("Thinking… first replies can take longer while the model loads.")
-        self.waiting_changed.emit(waiting)
+        if changed:
+            self.waiting_changed.emit(waiting)
 
     def show_reply(self, text):
         self.set_waiting(False)
@@ -126,6 +134,8 @@ class ChatDialog(QDialog):
         self.status.setText(reason + " You can use preset replies in Settings.")
 
     def stop_reply(self):
+        if not self.ollama.busy:
+            return
         self.ollama.cancel()
         self.set_waiting(False)
         self.status.setText("Reply stopped. You can send another message.")
@@ -133,14 +143,14 @@ class ChatDialog(QDialog):
     def clear_conversation(self):
         self.ollama.clear()
         self.history.clear()
-        self.message_input.clear()
+        self.message_input.setText("")
         self.set_waiting(False)
         self.status.setText("Conversation and model context cleared.")
         self.viewed.emit()
 
     def event(self, event):
         result = super().event(event)
-        if event.type() == QEvent.Type.WindowActivate:
+        if event.type() == QEvent.Type.WindowActivate and self.isVisible() and not self.isMinimized():
             self.viewed.emit()
         return result
 
@@ -164,5 +174,6 @@ class ChatDialog(QDialog):
         self.raise_()
         self.activateWindow()
         self.message_input.setFocus()
-        self.viewed.emit()
+        if self.isActiveWindow() and not self.isMinimized():
+            self.viewed.emit()
 

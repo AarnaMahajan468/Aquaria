@@ -4,7 +4,7 @@ import argparse
 import sys
 import time
 
-from PySide6.QtCore import QPoint, QTimer, Qt
+from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (QApplication, QDialog, QInputDialog, QLineEdit, QMenu,
     QMessageBox, QSystemTrayIcon, QWidget)
@@ -91,16 +91,21 @@ class Aquaria(QWidget):
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray.show()
         self.refresh_icon()
+        self.startup_timer = QTimer(self)
+        self.startup_timer.setSingleShot(True)
+        self.startup_timer.timeout.connect(self.startup)
         if startup:
-            QTimer.singleShot(150, self.startup)
+            self.startup_timer.start(150)
 
     def startup(self):
         if self._closing:
             return
         if not self.preferences.setup_complete:
             self.open_settings()
-        self.wake()
-        self.say_hello()
+        if not self._closing and self.state != "sleeping":
+            self.wake()
+            if not self.preferences.quiet:
+                self.say_hello()
 
     def advance_idle(self):
         self.idle_frame = (self.idle_frame + 1) % len(BOB_OFFSETS)
@@ -120,17 +125,24 @@ class Aquaria(QWidget):
             self.set_state("thinking" if self.chat.ollama.busy else "idle")
 
     def express(self, state):
-        if not self._closing:
+        if not self._closing and self.state != "sleeping":
             self.set_state(state, 5000)
 
     def wake(self):
+        if self._closing:
+            return
+        if not self.idle_timer.isActive():
+            self.idle_timer.start()
         self.set_state("waking", 900)
         self.reset_reminder()
 
     def sleep(self):
+        if self._closing:
+            return
+        self.set_state("sleeping")
+        self.idle_timer.stop()
         self.chat.stop_reply()
         self.chat.hide()
-        self.set_state("sleeping")
         self.reset_reminder()
 
     def react_to_message(self, text):
@@ -223,7 +235,7 @@ class Aquaria(QWidget):
             self.open_chat()
 
     def open_chat(self):
-        if self._closing:
+        if self._closing or self._dialog_open:
             return
         if self.state == "sleeping":
             self.wake()
@@ -295,23 +307,23 @@ class Aquaria(QWidget):
         dialog = SettingsDialog(self.preferences, self, self.store.settings.fileName())
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.preferences = dialog.result_preferences
-            self.save_preferences()
             self.chat.configure(self.preferences)
             self.quiet_action.blockSignals(True)
             self.quiet_action.setChecked(self.preferences.quiet)
             self.quiet_action.blockSignals(False)
             self.reset_reminder()
             self.refresh_icon()
+            self.save_preferences()
         dialog.deleteLater()
         self._dialog_open = False
 
     def celebrate_goal(self):
-        if self._closing:
+        if self._closing or self._dialog_open:
             return
         self._dialog_open = True
         title, accepted = QInputDialog.getText(self, "A small win", "What did you complete? (optional)", QLineEdit.EchoMode.Normal)
         self._dialog_open = False
-        if accepted:
+        if accepted and not self._closing:
             detail = title.strip()[:200]
             self.express("happy")
             self.chat.add_companion_message("A little celebration for you! " +
@@ -322,16 +334,16 @@ class Aquaria(QWidget):
             return
         self._closing = True
         self.menu.hide()
-        self.chat.ollama.cancel()
         self.chat.hide()
+        self.chat.clear_conversation()
+        self.startup_timer.stop()
         self.reminder_timer.stop()
+        self.idle_timer.stop()
         self.set_state("sleeping_out")
         self.quit_timer.start(900)
 
     def finish_quit(self):
         self._allow_close = True
-        self.chat.ollama.clear()
-        self.chat.history.clear()
         self.chat.close()
         self.tray.hide()
         self.idle_timer.stop()
