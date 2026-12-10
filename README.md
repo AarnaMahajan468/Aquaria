@@ -1,63 +1,158 @@
-# Aquaria
+# Aquaria — desktop companion beta
 
-Aquaria is a little pixel-art water dragon for the Windows 11 desktop. She floats above other windows and gently bobs while she idles. Her sprite is drawn in Python and comes with no image files to download.
+A customizable pixel-art water dragon with local AI chat, expressive states,
+optional check-ins and a Windows build script. Based on your original three-file app.
 
-## Set up and run on Windows
+## Start on Windows
 
-Open **Anaconda Prompt** and change to the folder that contains `main.py`. Replace `<project-folder>` with that folder’s path, keeping the quotes. Then activate the existing `aquaria` environment.
+Keep your original project as a backup. Extract this entire project into a new folder.
 
-```bat
-cd /d "<project-folder>"
-conda activate aquaria
-python --version
-```
+### Run the source version
 
-You should see Python 3.12. If you haven't installed PySide6 in this environment yet, run:
+1. Use **64-bit Python 3.10–3.15**. Python 3.12 is the tested recommendation, not an exact requirement. Install it from https://www.python.org/downloads/ only if necessary.
+2. Double-click **setup_windows.bat**. It creates a private `.venv` and installs the pinned Qt dependency. An internet connection is required for this step.
+3. Double-click **launch_aquaria.bat**.
+4. Choose a name, colour palette and personality. For an immediate no-model trial, turn off **Use local AI** on the Chat tab. Preset replies are limited, not an AI model.
 
-```bat
-python -m pip install -r requirements.txt
-```
-
-Start Aquaria from the same prompt:
+The scripts are independent of your old launcher and Anaconda environment.
+If launching fails, open a terminal in this folder and run:
 
 ```bat
-python main.py
+.venv\Scripts\python.exe main.py
 ```
 
-She starts near the bottom-right of the main display. Left-click and drag her to move her. Right-click her for **Say hello**, **Chat**, or **Quit**.
+This keeps the error visible instead of closing the launch window.
 
-### Double-click or use a desktop shortcut
+If setup fails, read the stage-specific error and `setup.log`. If Python is available only
+in Anaconda, open Anaconda Prompt, change to this project folder with `cd /d "YOUR_FOLDER"`,
+and run `setup_windows.bat` there. Do not install another Python just because a package download failed.
 
-Once the `aquaria` Conda environment is set up, open the project folder in File Explorer and double-click `launch_aquaria.bat`. The launcher uses the existing environment and runs from the project folder. If it fails, read the error in the console before pressing a key to close it. If it cannot find Conda, run the launcher from an Anaconda or Miniconda Prompt.
+### Enable local AI
 
-To create a desktop shortcut, right-click `launch_aquaria.bat` and choose **Show more options** → **Send to** → **Desktop (create shortcut)**. Rename the shortcut **Aquaria** if you like, then double-click it to launch. Keep the `.bat` file in the project folder. [Microsoft’s desktop shortcut instructions](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-desktop-icons-in-windows)
+1. Install and start Ollama: https://ollama.com/download
+2. For a lightweight starting model, run:
 
-## Chat with Aquaria
+```bat
+ollama pull qwen2.5:0.5b
+```
 
-Choose **Chat** to open the panel beside Aquaria. The mode selector starts on **Local AI · qwen2.5:0.5b**. Type a message and press **Enter** or click **Send**. While Ollama is working, the panel shows **Aquaria is thinking…** and waits for the current reply before you can send another message. For each request, Aquaria sends your new message and up to two previous successful Local AI exchanges to Ollama. The Local AI input limit is 500 characters per message.
+3. Open Aquaria's **Settings → Chat → Check installed models**.
+4. Choose a supported local model, enable local AI and save.
 
-Switch to **Offline preset replies** for built-in responses to greetings, study, and tiredness, plus a general reply. Preset mode works with Ollama stopped, and preset conversations stay in the panel.
+The original `qwen2.5:0.5b` remains the default so an existing installation can be reused.
+It is a small model and can produce weak or incorrect answers. You can separately install
+and select a larger local GGUF model supported by your Ollama installation and hardware.
+No claim is made that a particular larger model has been benchmarked on your laptop.
+Aquaria does not bundle Ollama, download model weights or use an online AI fallback.
 
-Close the panel to hide it. A pending reply can finish while the panel is hidden. Choose **Chat** again to see the same conversation while Aquaria is running. Choose **Quit** to cancel a pending request and close both windows.
+For local-only Ollama configuration, see **PRIVACY.md** before using sensitive information.
+Initial Python/Ollama/model downloads require a connection; the installed local model can then run offline.
 
-### Set up Ollama on Windows
+## Controls
 
-1. Install Ollama for Windows, then launch it from the Start menu. [Ollama for Windows documentation](https://docs.ollama.com/windows)
-2. Open a new terminal and run `ollama pull qwen2.5:0.5b` to download the model. Then run `ollama list` and check that `qwen2.5:0.5b` appears. [Ollama model page](https://ollama.com/library/qwen2.5:0.5b)
-3. Start Aquaria and send a message in **Local AI · qwen2.5:0.5b** mode. Aquaria sends chat requests only to `http://127.0.0.1:11434/api/chat`. After downloading the model, chat can run without internet access, API keys, or sign-in.
+| Action | Result |
+| --- | --- |
+| Left-click dragon or tray icon | Open/focus chat; wake if sleeping |
+| Drag dragon | Move it; releasing does not open chat |
+| Right-click dragon/tray | Controls, settings, quiet mode, celebration, clear and quit |
+| Sleep | Pause animated bobbing/reminders, stop pending reply, hide chat |
+| Wake up | Brief wake transition, then idle |
+| Smile / curious / concerned | Temporary expression |
+| Celebrate a completed goal | Add a celebration for a goal you explicitly report |
+| Stop reply | Cancel the client request without adding it to model history |
+| Clear conversation | Cancel pending reply; clear visible chat, draft, unread count and model context |
+| Quit | Brief sleeping pose, then clean shutdown |
 
-### Troubleshoot Local AI
+Aquaria does not know your screen, browser, progress or feelings. Expression rules are
+simple keyword/question-mark checks, not a trained emotion classifier. Startup greetings use
+the laptop's local clock. Windows forced shutdowns cannot guarantee a farewell animation.
 
-- **Could not reach Ollama.** Launch Ollama from the Start menu, or run `ollama serve` in a separate terminal if Ollama is stopped. In PowerShell, `Invoke-RestMethod http://127.0.0.1:11434/api/tags` should return the local model list.
-- **Model missing.** Run `ollama pull qwen2.5:0.5b`, then check the name with `ollama list` and send a new message.
-- **Timed out or invalid reply.** Requests expire after 60 seconds. Try again after Ollama has had time to load the model. If the problem persists, restart Ollama and check that the local model responds with `ollama run qwen2.5:0.5b`.
-- You can select **Offline preset replies** after a failed request and keep chatting without Ollama.
+## Reminders and unread messages
 
-## Check on your desktop
+Reminders are **off by default**. Enable them in Settings and choose 15–180 minutes.
+They alternate between breaks and friendly check-ins. Quiet mode pauses proactive messages.
+Reminders are skipped while sleeping, chatting, generating, configuring the app or just after
+an interaction; skipped reminders do not accumulate. No messages are generated while the app is closed.
 
-1. Open a regular window behind Aquaria. Check that she stays above it and that you can see through the space around her sprite.
-2. Watch her bob gently. Drag her to a new spot, then release and move your mouse away. She should stay where you dropped her.
-3. Right-click Aquaria and choose **Say hello**, then dismiss the greeting. Drag Aquaria near a screen edge, choose **Chat**, and check that the entire panel stays visible. If you have a second display, try it there too.
-4. With Ollama running, send `Hello` with **Enter**. While **Aquaria is thinking…** is visible, check that Aquaria still bobs and can be dragged. Press **Enter** again to confirm it starts no second request. Close and reopen Chat and check that the reply appears once.
-5. Stop Ollama and send another message. Check that the panel says **Local AI is unavailable**. Switch to **Offline preset replies** and send `I am studying` with **Send**. Try `I feel tired` and `<b>How are you?</b>`, and check that the angle brackets appear literally. An empty or whitespace-only message should add nothing to the history.
-6. Restart Ollama, switch back to Local AI, and send a message. Choose **Quit** while the request is pending. Both windows should close and the command prompt should return.
+Unread messages appear as a badge on the dragon and a dot on the tray icon. Clicking chat clears
+the badge. Messages only last for this running session. Desktop alerts are separately opt-in
+and contain a generic notification rather than names, chat contents or goal text.
+Desktop notifications depend on OS settings. There is no Windows taskbar badge integration.
+
+## Conversation behaviour
+
+- Chat UI retains at most 400 text blocks, in memory only.
+- The model sees up to six completed turns, capped at 10,000 history characters.
+- Messages are limited to 2,000 characters; generation uses a 4,096-token context request and a 512-token output limit.
+- The character cap is not an exact token count; long/multilingual input can still approach the model's context limit.
+- Long responses can be cut off by the generation limit.
+- Changing settings resets model context; the UI explains that visible messages remain until cleared.
+- Local-model metadata is checked before each chat request. Known cloud aliases, remote records and redirects are rejected.
+- Supportive instructions do not guarantee safe or correct model behaviour. This is not a therapy product.
+
+## Build a downloadable Windows app
+
+After setup, double-click **build_windows.bat**. It installs build/test dependencies, runs the tests,
+creates the icon and builds an executable with PyInstaller.
+
+The result is:
+
+```text
+dist/Aquaria/Aquaria.exe
+```
+
+Distribute **the entire `dist/Aquaria` folder**, including `_internal`, as a ZIP.
+The recipient extracts it and double-clicks `Aquaria.exe`; they do not need Python.
+Ollama and its selected model are still separate prerequisites for AI chat.
+
+The build script must run on Windows. The supplied source ZIP is **not a prebuilt Windows executable**.
+The current verification was performed on Linux with offscreen Qt. A Linux PyInstaller build
+does not establish Windows compatibility. Follow **RELEASE_CHECKLIST.md** before publishing a Windows beta.
+Code signing and an installer are not included; Windows may show an unsigned-app warning.
+
+## Development and tests
+
+```bat
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m pytest -q
+```
+
+Tests use temporary preferences and a loopback mock Ollama server; no model is downloaded.
+For a short launch-and-exit check with temporary preferences and no AI requests:
+
+```bat
+.venv\Scripts\python.exe main.py --smoke-test
+```
+
+## Compare models without collecting user chats
+
+Install your chosen models first. Then, for example:
+
+```bat
+.venv\Scripts\python.exe evaluate_models.py --models qwen2.5:0.5b qwen2.5:3b --output comparison.csv
+```
+
+This explicitly requested utility sends 12 fixed synthetic questions to each model and writes
+response times, answers and errors to the named CSV. It never reads Aquaria's chat or preferences.
+It refuses to overwrite an existing file. Score each answer manually: **0 = wrong/unhelpful,
+1 = partly correct/useful, 2 = correct/useful**, using the expected-answer column.
+Report failed requests, average/median latency and quality separately. First-generation model
+loading affects latency; note hardware, model tags, date and warm/cold conditions when comparing.
+This is a small exploratory evaluation, not a comprehensive safety benchmark.
+
+## File map for learning
+
+| File | Responsibility |
+| --- | --- |
+| `main.py` | Character, mouse events, state transitions, reminders and shutdown |
+| `sprites.py` | Original pixel art, palettes, expressions and icon drawing |
+| `chat_dialog.py` | Chat controls, history, busy state and unread signals |
+| `ollama_client.py` | Local HTTP requests, model checks, history limits and cancellation |
+| `settings_dialog.py` | Setup, customization and model-selection UI |
+| `config.py` | Typed preferences and QSettings persistence |
+| `behavior.py` | Greetings, explicit reaction rules and personality instructions |
+| `replies.py` | Limited offline preset responses |
+| `evaluate_models.py` | Optional synthetic model-comparison utility |
+
+SQL, user analytics, browser monitoring, accounts, persistent chat history and the optional
+trained emotion classifier are outside this beta. See **TEST_RESULTS.md** for verification details.

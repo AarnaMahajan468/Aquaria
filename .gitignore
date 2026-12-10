@@ -1,49 +1,8 @@
-# Python caches
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# Local environments
-.conda/
 .venv/
-venv/
-env/
-
-# Secrets
-.env
-.env.*
-!.env.example
-secrets/
-credentials.json
-*.pem
-*.key
-
-# Local logs and chat exports
-logs/
-*.log
-*.log.*
-chat[-_]history/
-chat[-_]history.*
-!chat_history.py
-!chat_history.pyi
-chat[-_]logs/
-
-# Downloaded model files and Ollama storage
-.ollama/
-/models/blobs/
-/models/manifests/
-*.gguf
-*.safetensors
-
-# Private local settings
-settings.local.*
-config.local.*
-local_settings.py
-
-# Local editor settings
-.vscode/
-.idea/
-.vs/
-*.code-workspace
+__pycache__/
+.pytest_cache/
+build/
+dist/
+*.spec
+comparison*.csv
+setup.log

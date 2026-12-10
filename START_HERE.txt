@@ -1,0 +1,29 @@
+Aquaria desktop beta - source package
+
+Keep your old Aquaria folder as a backup. Extract this entire ZIP into a new folder.
+
+ON YOUR WINDOWS LAPTOP:
+1. Use 64-bit Python 3.10-3.15; 3.12 is recommended, not mandatory.
+2. Double-click setup_windows.bat and wait for "Setup complete".
+3. Double-click launch_aquaria.bat.
+4. Customize the character. In Chat settings, turn off Local AI to try preset replies immediately.
+5. To enable AI, install/start Ollama and follow the model setup shown in Settings.
+
+CONTROLS:
+Left click = chat. Drag = move. Right click = controls and settings.
+Reminders are off by default. Chat is kept only for the current session.
+
+TO MAKE AN EXE FOR OTHER WINDOWS USERS:
+After setup, run build_windows.bat.
+It produces dist\Aquaria\Aquaria.exe.
+Share the entire dist\Aquaria folder, including _internal.
+Recipients do not need Python, but local AI still requires Ollama and a model.
+
+This archive contains source code, not a prebuilt Windows executable.
+Tests and a Linux packaged launch were checked here. Windows and real Ollama
+performance still need testing on your laptop. See RELEASE_CHECKLIST.md.
+
+If setup fails, share the last error lines or setup.log. Anaconda users can
+run setup_windows.bat from Anaconda Prompt in this folder.
+
+Read README.md for details and PRIVACY.md for data-handling limits.

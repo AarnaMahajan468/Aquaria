@@ -1,1 +1,2 @@
-PySide6
+# Only Core, Gui, Widgets and Network are used; WebEngine is not needed.
+PySide6-Essentials==6.12.1
